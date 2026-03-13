@@ -23,15 +23,12 @@ export default function PdfChat() {
   useEffect(() => {
     if (!id) return;
 
-    // Fetch PDF info and chat history
     api.get(`/pdfs/${id}`).then((res) => setPdfTitle(res.data.pdf.title)).catch(() => {});
     api.get(`/chats/${id}`).then((res) => {
       if (res.data.messages) setMessages(res.data.messages);
     }).catch(() => {});
 
-    // Connect WebSocket
     ws.connect();
-
     return () => ws.disconnect();
   }, [id]);
 
@@ -82,34 +79,83 @@ export default function PdfChat() {
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)]">
-      <div className="flex items-center gap-4 pb-4 border-b border-[hsl(var(--border))]">
-        <Link to="/pdfs" className="text-sm text-[hsl(var(--muted-foreground))] hover:underline">
-          &larr; Back
-        </Link>
-        <h1 className="text-lg font-medium truncate">{pdfTitle || 'Chat'}</h1>
-        <span className={`ml-auto text-xs ${ws.connected ? 'text-green-500' : 'text-red-500'}`}>
-          {ws.connected ? 'Connected' : 'Disconnected'}
-        </span>
+    <div className="flex flex-col h-screen bg-[hsl(var(--background))]">
+      {/* Header */}
+      <div className="shrink-0 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))]">
+        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center gap-4">
+          <Link
+            to="/pdfs"
+            className="p-1.5 rounded-lg text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))] transition-colors"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+          </Link>
+          <div className="flex-1 min-w-0">
+            <h1 className="text-sm font-medium truncate">{pdfTitle || 'Chat'}</h1>
+            <p className="text-[11px] text-[hsl(var(--muted-foreground))]">PDF Study Assistant</p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className={`w-2 h-2 rounded-full ${ws.connected ? 'bg-green-500' : 'bg-red-500'}`} />
+            <span className="text-[11px] text-[hsl(var(--muted-foreground))]">
+              {ws.connected ? 'Online' : 'Offline'}
+            </span>
+          </div>
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto py-4">
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto">
         {messages.length === 0 && (
-          <div className="text-center text-[hsl(var(--muted-foreground))] py-16">
-            <p className="text-lg mb-2">Ask a question about this PDF</p>
-            <p className="text-sm">The AI will use the document content to help you learn</p>
+          <div className="flex flex-col items-center justify-center h-full text-center px-4">
+            <div className="w-14 h-14 mb-5 rounded-2xl bg-[hsl(var(--primary)/0.1)] flex items-center justify-center">
+              <svg className="w-7 h-7 text-[hsl(var(--primary))]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+            </div>
+            <h2 className="text-lg font-medium mb-2">Chat with your PDF</h2>
+            <p className="text-sm text-[hsl(var(--muted-foreground))] max-w-sm">
+              Ask questions about <span className="font-medium text-[hsl(var(--foreground))]">{pdfTitle}</span> and get AI-powered answers based on the document content.
+            </p>
+            <div className="flex flex-wrap gap-2 mt-6 justify-center">
+              {['Summarize this document', 'What are the key concepts?', 'Explain the main argument'].map((q) => (
+                <button
+                  key={q}
+                  onClick={() => handleSend(q)}
+                  disabled={!ws.connected}
+                  className="px-3 py-1.5 text-xs border border-[hsl(var(--border))] rounded-full hover:bg-[hsl(var(--muted))] transition-colors disabled:opacity-50"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
           </div>
         )}
+
         {messages.map((msg, i) => (
-          <ChatMessage key={i} role={msg.role} content={msg.content} />
+          <ChatMessage
+            key={i}
+            role={msg.role}
+            content={msg.content}
+            isStreaming={streaming && i === messages.length - 1 && msg.role === 'assistant'}
+          />
         ))}
+
         {error && (
-          <div className="text-center text-sm text-[hsl(var(--destructive))] py-2">{error}</div>
+          <div className="max-w-3xl mx-auto px-4 py-3">
+            <div className="flex items-center gap-2 text-sm text-[hsl(var(--destructive))] bg-red-50 dark:bg-red-950/20 px-4 py-3 rounded-lg">
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              {error}
+            </div>
+          </div>
         )}
         <div ref={bottomRef} />
       </div>
 
-      <div className="pt-4 border-t border-[hsl(var(--border))]">
+      {/* Input */}
+      <div className="shrink-0 py-4 bg-gradient-to-t from-[hsl(var(--background))] via-[hsl(var(--background))] to-transparent">
         <ChatInput onSend={handleSend} disabled={streaming || !ws.connected} />
       </div>
     </div>

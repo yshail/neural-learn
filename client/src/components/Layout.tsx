@@ -8,6 +8,7 @@ export default function Layout() {
   const navItems = [
     { path: '/dashboard', label: 'Dashboard' },
     { path: '/pdfs', label: 'My PDFs' },
+    { path: '/videos', label: 'Video Lectures' },
   ];
 
   return (

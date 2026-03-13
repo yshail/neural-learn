@@ -28,7 +28,7 @@ ${pdfText}
     messages,
     stream: true,
     temperature: 0.7,
-    max_tokens: 2048,
+    max_tokens: 1024,
   });
 
   for await (const chunk of stream) {

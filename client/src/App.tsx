@@ -7,6 +7,7 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import PdfList from './pages/PdfList';
 import PdfChat from './pages/PdfChat';
+import Videos from './pages/Videos';
 import { ToastProvider } from './components/Toast';
 
 export default function App() {
@@ -27,6 +28,7 @@ export default function App() {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/pdfs" element={<PdfList />} />
             <Route path="/pdfs/:id/chat" element={<PdfChat />} />
+            <Route path="/videos" element={<Videos />} />
           </Route>
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
