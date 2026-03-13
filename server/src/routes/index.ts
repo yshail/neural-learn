@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { redis } from '../config/redis';
 import authRoutes from './auth';
+import pdfRoutes from './pdf';
 
 const router = Router();
 
@@ -18,5 +19,6 @@ router.get('/health', async (_req: Request, res: Response) => {
 });
 
 router.use('/auth', authRoutes);
+router.use('/pdfs', pdfRoutes);
 
 export default router;
