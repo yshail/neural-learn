@@ -1,4 +1,5 @@
 import express from 'express';
+import http from 'http';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -8,8 +9,10 @@ import { connectRedis } from './config/redis';
 import routes from './routes/index';
 import { errorHandler } from './middleware/errorHandler';
 import { notFound } from './middleware/notFound';
+import { setupWebSocket } from './websocket/index';
 
 const app = express();
+const server = http.createServer(app);
 
 app.use(helmet());
 app.use(cors());
@@ -21,11 +24,13 @@ app.use('/api', routes);
 app.use(notFound);
 app.use(errorHandler);
 
+setupWebSocket(server);
+
 async function start() {
   await connectDB();
   await connectRedis();
 
-  app.listen(env.port, () => {
+  server.listen(env.port, () => {
     console.log(`Server running on port ${env.port}`);
   });
 }
