@@ -8,10 +8,12 @@ interface AskPayload {
   type: 'ask';
   pdfId: string;
   message: string;
+  selectedText?: string;
+  pageNumber?: number;
 }
 
 export async function handleAsk(ws: WebSocket, userId: string, payload: AskPayload) {
-  const { pdfId, message } = payload;
+  const { pdfId, message, selectedText, pageNumber } = payload;
 
   try {
     const pdf = await Pdf.findOne({ _id: pdfId, userId });
@@ -33,6 +35,12 @@ export async function handleAsk(ws: WebSocket, userId: string, payload: AskPaylo
     // Extract PDF text
     const pdfText = await extractPdfText(pdf.filePath, pdfId);
 
+    // Build the user message with selected text context
+    let contextualMessage = message;
+    if (selectedText) {
+      contextualMessage = `[The user has selected this specific text from page ${pageNumber || '?'} of the PDF:\n"${selectedText}"]\n\nUser's question: ${message}`;
+    }
+
     // Build conversation history (last 10 messages for context)
     const history = chat.messages.slice(-11, -1).map((m) => ({
       role: m.role as 'user' | 'assistant',
@@ -43,7 +51,7 @@ export async function handleAsk(ws: WebSocket, userId: string, payload: AskPaylo
     ws.send(JSON.stringify({ type: 'stream_start' }));
 
     let fullResponse = '';
-    for await (const chunk of streamAIResponse(pdfText, history, message)) {
+    for await (const chunk of streamAIResponse(pdfText, history, contextualMessage)) {
       fullResponse += chunk;
       ws.send(JSON.stringify({ type: 'stream_chunk', content: chunk }));
     }

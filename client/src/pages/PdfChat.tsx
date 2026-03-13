@@ -1,13 +1,19 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../lib/api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import ChatMessage from '../components/ChatMessage';
 import ChatInput from '../components/ChatInput';
+import PdfViewer from '../components/PdfViewer';
 
 interface Message {
   role: 'user' | 'assistant';
   content: string;
+}
+
+interface SelectedContext {
+  text: string;
+  pageNumber: number;
 }
 
 export default function PdfChat() {
@@ -16,8 +22,11 @@ export default function PdfChat() {
   const [streaming, setStreaming] = useState(false);
   const [pdfTitle, setPdfTitle] = useState('');
   const [error, setError] = useState('');
+  const [selectedContext, setSelectedContext] = useState<SelectedContext | null>(null);
+  const [panelWidth, setPanelWidth] = useState(50); // percentage
   const bottomRef = useRef<HTMLDivElement>(null);
   const streamingContentRef = useRef('');
+  const isDraggingRef = useRef(false);
   const ws = useWebSocket();
 
   useEffect(() => {
@@ -51,9 +60,7 @@ export default function PdfChat() {
       });
     });
 
-    ws.on('stream_end', () => {
-      setStreaming(false);
-    });
+    ws.on('stream_end', () => setStreaming(false));
 
     ws.on('error', (msg) => {
       setStreaming(false);
@@ -74,26 +81,85 @@ export default function PdfChat() {
 
   const handleSend = (message: string) => {
     setError('');
-    setMessages((prev) => [...prev, { role: 'user', content: message }]);
-    ws.send({ type: 'ask', pdfId: id, message });
+    const displayMessage = selectedContext
+      ? `[Page ${selectedContext.pageNumber}: "${selectedContext.text.length > 80 ? selectedContext.text.slice(0, 80) + '...' : selectedContext.text}"]\n\n${message}`
+      : message;
+    setMessages((prev) => [...prev, { role: 'user', content: displayMessage }]);
+    ws.send({
+      type: 'ask',
+      pdfId: id,
+      message,
+      selectedText: selectedContext?.text,
+      pageNumber: selectedContext?.pageNumber,
+    });
+    setSelectedContext(null);
+  };
+
+  const handleTextSelect = useCallback((text: string, pageNumber: number) => {
+    if (text.length > 2) {
+      setSelectedContext({ text, pageNumber });
+    }
+  }, []);
+
+  // Resizable divider
+  const handleDividerMouseDown = () => {
+    isDraggingRef.current = true;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isDraggingRef.current) return;
+      const pct = (e.clientX / window.innerWidth) * 100;
+      setPanelWidth(Math.max(25, Math.min(75, pct)));
+    };
+
+    const handleMouseUp = () => {
+      isDraggingRef.current = false;
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
   };
 
   return (
-    <div className="flex flex-col h-screen bg-[hsl(var(--background))]">
-      {/* Header */}
-      <div className="shrink-0 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))]">
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center gap-4">
+    <div className="flex h-screen bg-[hsl(var(--background))]">
+      {/* Left: PDF Viewer */}
+      <div className="flex flex-col" style={{ width: `${panelWidth}%` }}>
+        {/* PDF Header */}
+        <div className="shrink-0 flex items-center gap-3 px-4 py-3 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))]">
           <Link
             to="/pdfs"
             className="p-1.5 rounded-lg text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))] transition-colors"
           >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
           </Link>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-sm font-medium truncate">{pdfTitle || 'Chat'}</h1>
-            <p className="text-[11px] text-[hsl(var(--muted-foreground))]">PDF Study Assistant</p>
+          <div className="min-w-0">
+            <h1 className="text-sm font-medium truncate">{pdfTitle || 'Loading...'}</h1>
+            <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Select text to ask about specific parts</p>
+          </div>
+        </div>
+        {id && <PdfViewer pdfId={id} onTextSelect={handleTextSelect} />}
+      </div>
+
+      {/* Resizable Divider */}
+      <div
+        onMouseDown={handleDividerMouseDown}
+        className="w-1 bg-[hsl(var(--border))] hover:bg-[hsl(var(--primary))] cursor-col-resize transition-colors shrink-0"
+      />
+
+      {/* Right: Chat */}
+      <div className="flex flex-col" style={{ width: `${100 - panelWidth}%` }}>
+        {/* Chat Header */}
+        <div className="shrink-0 flex items-center justify-between px-4 py-3 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))]">
+          <div>
+            <h2 className="text-sm font-medium">AI Chat</h2>
+            <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Ask questions about the document</p>
           </div>
           <div className="flex items-center gap-1.5">
             <span className={`w-2 h-2 rounded-full ${ws.connected ? 'bg-green-500' : 'bg-red-500'}`} />
@@ -102,61 +168,85 @@ export default function PdfChat() {
             </span>
           </div>
         </div>
-      </div>
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto">
-        {messages.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-full text-center px-4">
-            <div className="w-14 h-14 mb-5 rounded-2xl bg-[hsl(var(--primary)/0.1)] flex items-center justify-center">
-              <svg className="w-7 h-7 text-[hsl(var(--primary))]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto">
+          {messages.length === 0 && (
+            <div className="flex flex-col items-center justify-center h-full text-center px-4">
+              <div className="w-12 h-12 mb-4 rounded-2xl bg-[hsl(var(--primary)/0.1)] flex items-center justify-center">
+                <svg className="w-6 h-6 text-[hsl(var(--primary))]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                </svg>
+              </div>
+              <h3 className="text-sm font-medium mb-1">Start a conversation</h3>
+              <p className="text-xs text-[hsl(var(--muted-foreground))] max-w-xs mb-4">
+                Select text in the PDF to ask about specific parts, or ask a general question.
+              </p>
+              <div className="flex flex-wrap gap-2 justify-center">
+                {['Summarize this', 'Key concepts?', 'Explain page 1'].map((q) => (
+                  <button
+                    key={q}
+                    onClick={() => handleSend(q)}
+                    disabled={!ws.connected}
+                    className="px-3 py-1.5 text-xs border border-[hsl(var(--border))] rounded-full hover:bg-[hsl(var(--muted))] transition-colors disabled:opacity-50"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
             </div>
-            <h2 className="text-lg font-medium mb-2">Chat with your PDF</h2>
-            <p className="text-sm text-[hsl(var(--muted-foreground))] max-w-sm">
-              Ask questions about <span className="font-medium text-[hsl(var(--foreground))]">{pdfTitle}</span> and get AI-powered answers based on the document content.
-            </p>
-            <div className="flex flex-wrap gap-2 mt-6 justify-center">
-              {['Summarize this document', 'What are the key concepts?', 'Explain the main argument'].map((q) => (
-                <button
-                  key={q}
-                  onClick={() => handleSend(q)}
-                  disabled={!ws.connected}
-                  className="px-3 py-1.5 text-xs border border-[hsl(var(--border))] rounded-full hover:bg-[hsl(var(--muted))] transition-colors disabled:opacity-50"
-                >
-                  {q}
-                </button>
-              ))}
+          )}
+
+          {messages.map((msg, i) => (
+            <ChatMessage
+              key={i}
+              role={msg.role}
+              content={msg.content}
+              isStreaming={streaming && i === messages.length - 1 && msg.role === 'assistant'}
+            />
+          ))}
+
+          {error && (
+            <div className="px-4 py-2">
+              <div className="flex items-center gap-2 text-xs text-[hsl(var(--destructive))] bg-red-50 dark:bg-red-950/20 px-3 py-2 rounded-lg">
+                <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                {error}
+              </div>
+            </div>
+          )}
+          <div ref={bottomRef} />
+        </div>
+
+        {/* Selected text pill */}
+        {selectedContext && (
+          <div className="shrink-0 px-4 pt-2">
+            <div className="flex items-start gap-2 px-3 py-2 bg-[hsl(var(--primary)/0.08)] border border-[hsl(var(--primary)/0.2)] rounded-lg">
+              <div className="flex-1 min-w-0">
+                <p className="text-[11px] font-medium text-[hsl(var(--primary))] mb-0.5">
+                  Selected from page {selectedContext.pageNumber}
+                </p>
+                <p className="text-xs text-[hsl(var(--muted-foreground))] truncate">
+                  "{selectedContext.text}"
+                </p>
+              </div>
+              <button
+                onClick={() => setSelectedContext(null)}
+                className="shrink-0 p-0.5 rounded hover:bg-[hsl(var(--muted))] transition-colors"
+              >
+                <svg className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
             </div>
           </div>
         )}
 
-        {messages.map((msg, i) => (
-          <ChatMessage
-            key={i}
-            role={msg.role}
-            content={msg.content}
-            isStreaming={streaming && i === messages.length - 1 && msg.role === 'assistant'}
-          />
-        ))}
-
-        {error && (
-          <div className="max-w-3xl mx-auto px-4 py-3">
-            <div className="flex items-center gap-2 text-sm text-[hsl(var(--destructive))] bg-red-50 dark:bg-red-950/20 px-4 py-3 rounded-lg">
-              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              {error}
-            </div>
-          </div>
-        )}
-        <div ref={bottomRef} />
-      </div>
-
-      {/* Input */}
-      <div className="shrink-0 py-4 bg-gradient-to-t from-[hsl(var(--background))] via-[hsl(var(--background))] to-transparent">
-        <ChatInput onSend={handleSend} disabled={streaming || !ws.connected} />
+        {/* Input */}
+        <div className="shrink-0 py-3">
+          <ChatInput onSend={handleSend} disabled={streaming || !ws.connected} />
+        </div>
       </div>
     </div>
   );

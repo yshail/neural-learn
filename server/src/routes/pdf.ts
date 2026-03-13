@@ -1,5 +1,6 @@
 import { Router, Response } from 'express';
 import fs from 'fs';
+import path from 'path';
 import { authenticate } from '../middleware/auth';
 import { upload } from '../config/multer';
 import { Pdf } from '../models/Pdf';
@@ -52,6 +53,27 @@ router.get('/:id', async (req: AuthRequest, res: Response) => {
     res.json({ pdf });
   } catch (error) {
     res.status(500).json({ message: 'Failed to fetch PDF' });
+  }
+});
+
+router.get('/:id/file', async (req: AuthRequest, res: Response) => {
+  try {
+    const pdf = await Pdf.findOne({ _id: req.params.id, userId: req.user!.id });
+    if (!pdf) {
+      res.status(404).json({ message: 'PDF not found' });
+      return;
+    }
+
+    if (!fs.existsSync(pdf.filePath)) {
+      res.status(404).json({ message: 'File not found on disk' });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${pdf.originalName}"`);
+    fs.createReadStream(pdf.filePath).pipe(res);
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to serve PDF' });
   }
 });
 
