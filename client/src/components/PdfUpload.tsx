@@ -1,5 +1,6 @@
 import { useState, useRef, DragEvent } from 'react';
 import api from '../lib/api';
+import { useToast } from './Toast';
 
 interface Props {
   onUploaded: () => void;
@@ -11,6 +12,7 @@ export default function PdfUpload({ onUploaded }: Props) {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const { toast } = useToast();
 
   const uploadFile = async (file: File) => {
     if (file.type !== 'application/pdf') {
@@ -32,9 +34,12 @@ export default function PdfUpload({ onUploaded }: Props) {
           if (e.total) setProgress(Math.round((e.loaded / e.total) * 100));
         },
       });
+      toast('PDF uploaded successfully', 'success');
       onUploaded();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Upload failed');
+      const msg = err.response?.data?.message || 'Upload failed';
+      setError(msg);
+      toast(msg, 'error');
     } finally {
       setUploading(false);
       setProgress(0);

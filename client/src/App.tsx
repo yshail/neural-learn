@@ -7,10 +7,12 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import PdfList from './pages/PdfList';
 import PdfChat from './pages/PdfChat';
+import { ToastProvider } from './components/Toast';
 
 export default function App() {
   return (
     <BrowserRouter>
+      <ToastProvider>
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
@@ -29,6 +31,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </AuthProvider>
+      </ToastProvider>
     </BrowserRouter>
   );
 }
