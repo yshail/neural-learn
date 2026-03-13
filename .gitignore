@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Environment
+.env
+.venv/
+
+# Build output
+dist/
+
+# Uploads
+uploads/
+!uploads/**/.gitkeep
+
+# Docker volumes
+mongo-data/
+redis-data/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
