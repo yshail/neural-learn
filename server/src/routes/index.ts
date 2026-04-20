@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { redis } from '../config/redis';
+import { lmstudio } from '../config/lmstudio';
 import authRoutes from './auth';
 import pdfRoutes from './pdf';
 import chatRoutes from './chat';
@@ -17,6 +18,19 @@ router.get('/health', async (_req: Request, res: Response) => {
     redis: redisStatus,
     timestamp: new Date().toISOString(),
   });
+});
+
+router.get('/llm/status', async (_req: Request, res: Response) => {
+  try {
+    const models = await lmstudio.models.list();
+    const modelList: string[] = [];
+    for await (const model of models) {
+      modelList.push(model.id);
+    }
+    res.json({ online: modelList.length > 0, models: modelList });
+  } catch {
+    res.json({ online: false, models: [] });
+  }
 });
 
 router.use('/auth', authRoutes);

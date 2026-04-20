@@ -24,10 +24,25 @@ export default function PdfChat() {
   const [error, setError] = useState('');
   const [selectedContext, setSelectedContext] = useState<SelectedContext | null>(null);
   const [panelWidth, setPanelWidth] = useState(50); // percentage
+  const [llmOnline, setLlmOnline] = useState(false);
+  const [llmModel, setLlmModel] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
   const streamingContentRef = useRef('');
   const isDraggingRef = useRef(false);
   const ws = useWebSocket();
+
+  // Poll LLM status every 5s
+  useEffect(() => {
+    const checkLlm = () => {
+      api.get('/llm/status').then((res) => {
+        setLlmOnline(res.data.online);
+        setLlmModel(res.data.models?.[0] || '');
+      }).catch(() => setLlmOnline(false));
+    };
+    checkLlm();
+    const interval = setInterval(checkLlm, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -126,7 +141,7 @@ export default function PdfChat() {
   };
 
   return (
-    <div className="flex h-screen bg-[hsl(var(--background))]">
+    <div className="flex h-full -m-8 bg-[hsl(var(--background))]">
       {/* Left: PDF Viewer */}
       <div className="flex flex-col" style={{ width: `${panelWidth}%` }}>
         {/* PDF Header */}
@@ -161,11 +176,13 @@ export default function PdfChat() {
             <h2 className="text-sm font-medium">AI Chat</h2>
             <p className="text-[11px] text-[hsl(var(--muted-foreground))]">Ask questions about the document</p>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className={`w-2 h-2 rounded-full ${ws.connected ? 'bg-green-500' : 'bg-red-500'}`} />
-            <span className="text-[11px] text-[hsl(var(--muted-foreground))]">
-              {ws.connected ? 'Online' : 'Offline'}
-            </span>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5" title={llmModel || 'No model loaded'}>
+              <span className={`w-2 h-2 rounded-full ${llmOnline ? 'bg-green-500' : 'bg-red-500'}`} />
+              <span className="text-[11px] text-[hsl(var(--muted-foreground))]">
+                {llmOnline ? (llmModel ? llmModel.split('/').pop() : 'LLM Ready') : 'LLM Offline'}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -245,7 +262,10 @@ export default function PdfChat() {
 
         {/* Input */}
         <div className="shrink-0 py-3">
-          <ChatInput onSend={handleSend} disabled={streaming || !ws.connected} />
+          {!llmOnline && (
+            <p className="text-[11px] text-center text-amber-500 mb-1">LM Studio is offline — start it and load a model to chat</p>
+          )}
+          <ChatInput onSend={handleSend} disabled={streaming || !ws.connected || !llmOnline} />
         </div>
       </div>
     </div>

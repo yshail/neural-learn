@@ -12,8 +12,8 @@ export default function Layout() {
   ];
 
   return (
-    <div className="flex min-h-screen">
-      <aside className="w-64 bg-[hsl(var(--card))] border-r border-[hsl(var(--border))] flex flex-col">
+    <div className="flex h-screen overflow-hidden">
+      <aside className="w-64 shrink-0 bg-[hsl(var(--card))] border-r border-[hsl(var(--border))] flex flex-col">
         <div className="p-6 border-b border-[hsl(var(--border))]">
           <h1 className="text-xl font-bold text-[hsl(var(--primary))]">NeuralLearn</h1>
         </div>
@@ -42,7 +42,7 @@ export default function Layout() {
           </button>
         </div>
       </aside>
-      <main className="flex-1 p-8">
+      <main className="flex-1 overflow-auto p-8">
         <Outlet />
       </main>
     </div>
